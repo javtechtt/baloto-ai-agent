@@ -380,16 +380,21 @@ export interface TicketOrder {
 ## 5. Voice-agent architecture (OpenAI Realtime)
 
 ### 5.1 Trust boundary
-- **`OPENAI_API_KEY` lives only on the server.** It is read exclusively inside
-  `app/api/realtime/session/route.ts` (and `lib/config/env.ts`, guarded by `import 'server-only'`).
+- **`OPENAI_API_KEY` lives only on the server.** It is provisioned locally via `.env.local`
+  (git-ignored) and read exclusively inside `app/api/realtime/session/route.ts` (and
+  `lib/config/env.ts`, guarded by `import 'server-only'`). **It is never exposed client-side and is
+  never prefixed `NEXT_PUBLIC_`** (see ADR-018).
+- Because the key is now configured, **voice is enabled by default**; the `voice_unavailable` path
+  (§5.2) is an exceptional fallback, not the expected state.
 - The browser authenticates to OpenAI's Realtime endpoint using an **ephemeral client secret** that
   the server mints per session. Ephemeral secrets are short-lived and scoped to one realtime session.
 
 ### 5.2 Server: ephemeral token Route Handler
 
 `POST /api/realtime/session` — model **`gpt-realtime-2`** (via `OPENAI_REALTIME_MODEL`).
-1. Read `OPENAI_API_KEY` from env. If absent → respond `503 { error: 'voice_unavailable' }`
-   (the client degrades gracefully; **no "demo"/"mock" wording**, see §8).
+1. Read `OPENAI_API_KEY` from env (present in `.env.local`). If absent (e.g. an environment without
+   the key) → respond `503 { error: 'voice_unavailable' }` (the client degrades gracefully;
+   **no "demo"/"mock" wording**, see §8).
 2. Call OpenAI's realtime **client-secrets** endpoint with the standard key, requesting a session
    configured with the hostess model (`gpt-realtime-2`), voice, audio format, the persona
    instructions (`instructions.ts`), and the tool schemas (`tools.ts`).
@@ -599,8 +604,12 @@ export interface TicketAdapter {
   no card-number field at all.
 
 ### 8.2 Secrets
-- `OPENAI_API_KEY` server-only; never `NEXT_PUBLIC_*`; only read in the Route Handler / `env.ts`
-  guarded by `server-only`. No secrets in the client bundle. No fake backend security claims.
+- `OPENAI_API_KEY` is provisioned locally in `.env.local` (git-ignored) and is **server-only**: only
+  read in the Route Handler / `env.ts` guarded by `server-only`. **No OpenAI secret may ever be
+  prefixed `NEXT_PUBLIC_`** (e.g. `NEXT_PUBLIC_OPENAI_API_KEY` is forbidden — it would ship to the
+  browser). No secrets in the client bundle. No fake backend security claims.
+- The only client-reachable signal about voice is whether the session route succeeds; the key itself
+  never leaves the server, and only an **ephemeral** secret is returned to the browser.
 
 ### 8.3 Presentation flags (`lib/config/presentation.ts` + env)
 
@@ -673,7 +682,7 @@ its state machine are proven from store events before the realtime layer is atta
 
 | Var | Scope | Default (V1) | Purpose |
 |-----|-------|--------------|---------|
-| `OPENAI_API_KEY` | server only | _(required for voice)_ | Mint realtime ephemeral tokens. Never client-exposed. |
+| `OPENAI_API_KEY` | server only | _configured in `.env.local`_ | Mint realtime ephemeral tokens. Never client-exposed; never `NEXT_PUBLIC_`. |
 | `OPENAI_REALTIME_MODEL` | server only | `gpt-realtime-2` | Model for the hostess realtime session. |
 | `PRESENTATION_MODE` | shared | `true` | Master presentation flag. |
 | `REAL_PAYMENTS_ENABLED` | shared | `false` | Must remain false in V1; gates payment adapter. |

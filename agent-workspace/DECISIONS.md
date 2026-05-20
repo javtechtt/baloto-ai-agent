@@ -192,7 +192,24 @@ validation behave identically regardless of language. Full UI localization is a 
 
 ---
 
-> **Status:** all open questions are resolved. ADR-014–017 above are the formal decisions; the
+## ADR-018 — `OPENAI_API_KEY` provisioned in `.env.local`; voice enabled by default  · Accepted
+**Context.** The key is now configured locally in `.env.local` (git-ignored, confirmed via
+`git check-ignore`). Earlier docs treated voice as possibly unavailable; that assumption can be
+relaxed for the default environment while keeping the graceful-degrade path.
+**Decision.** Assume server-side environment access exists. Voice is **enabled by default** through
+the secure ephemeral Realtime session route (ADR-002/014). The key is read **only** server-side via
+`lib/config/env.ts` (`server-only`) and `app/api/realtime/session/route.ts`. **No OpenAI secret is
+ever exposed client-side and none may use a `NEXT_PUBLIC_` prefix** (e.g. `NEXT_PUBLIC_OPENAI_API_KEY`
+is forbidden). The `503 voice_unavailable` response remains for environments without the key, but is
+now the exception, not the expected state. Phase 8 verifies no secret/`NEXT_PUBLIC_OPENAI*` reaches
+the client (T8.2).
+**Consequences.** Phase 4 can assume a working key locally; the trust boundary is unchanged and
+strengthened with an explicit no-`NEXT_PUBLIC_`-secret rule. `.env.local` must never be committed
+(already covered by `.gitignore` `.env*`).
+
+---
+
+> **Status:** all open questions are resolved. ADR-014–018 above are the formal decisions; the
 > verbatim resolution notes below are retained as the source record.
 
 # Resolved Open Questions

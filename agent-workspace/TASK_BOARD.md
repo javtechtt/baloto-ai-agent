@@ -16,7 +16,9 @@
 - [ ] **T0.1 — Record + install deps.** Per `DECISIONS.md` ADR-004/005/015: install `zustand`,
   `framer-motion`, and a Lottie renderer (e.g. `lottie-react`). (Only these three; nothing else.)
 - [ ] **T0.2 — `.env.example`.** Document every var from `ARCHITECTURE.md` Appendix A with empty /
-  placeholder values. **No real key.** Confirm `.env*` is git-ignored.
+  placeholder values. **No real key.** (`OPENAI_API_KEY` is already provisioned locally in
+  `.env.local`, which is git-ignored — confirmed; `.env.example` carries placeholders only.)
+  Never use a `NEXT_PUBLIC_` prefix for any OpenAI secret.
 - [ ] **T0.3 — `lib/config/env.ts`.** `import 'server-only'`; typed accessors for `OPENAI_API_KEY`,
   `OPENAI_REALTIME_MODEL`. Must throw if read on client.
 - [ ] **T0.4 — `lib/config/presentation.ts`.** Shared, non-secret flags
@@ -199,7 +201,9 @@ responsible-gaming notice present.
 
 - [ ] **T8.1 — Content-lint guard.** Script/CI check: fail build if any banned word appears in
   user-facing copy under `src/components/**` + string constants. Record approach in `DECISIONS.md`.
-- [ ] **T8.2 — Secret-leak check.** Verify no `OPENAI_API_KEY`/secret string in `.next` client output.
+- [ ] **T8.2 — Secret-leak check.** Verify no `OPENAI_API_KEY`/secret string in `.next` client
+  output, **and** that no `NEXT_PUBLIC_OPENAI*` (or any OpenAI secret under a `NEXT_PUBLIC_` prefix)
+  exists in source or bundle. The key must only ever appear server-side via `env.ts`.
 - [ ] **T8.3 — Performance pass.** Particle/animation tuning on mobile; lazy-mount non-critical FX.
 - [ ] **T8.4 — `opengraph-image.tsx`** (cinematic) + final metadata.
 - [ ] **T8.5 — Full acceptance sweep.** Walk every item in `ACCEPTANCE_CRITERIA.md` (1–30); log
