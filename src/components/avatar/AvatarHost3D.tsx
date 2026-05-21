@@ -66,7 +66,7 @@ export function AvatarHost3D({ state }: { state: HostessVisualState }) {
             camera={{ position: [0, 1.22, 2.72], fov: 27 }}
             dpr={[1, 1.75]}
             gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-            shadows
+            shadows="percentage"
           >
             <Suspense fallback={<StageOnly state={state} />}>
               <AvatarScene state={state} modelPath={asset.path} speechLevel={speechLevel} />
@@ -237,7 +237,7 @@ function AvatarFallbackCanvas({ state, speechLevel, status }: { state: HostessVi
         camera={{ position: [0, 1.22, 2.85], fov: 29 }}
         dpr={[1, 1.75]}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-        shadows
+        shadows="percentage"
       >
         <ProceduralHostessScene state={state} speechLevel={speechLevel} />
       </Canvas>
@@ -492,6 +492,23 @@ function collectRig(scene: THREE.Object3D): AvatarRig {
       rig.skinnedMeshes.push(object);
     }
   });
+
+  // Capture each arm-chain bone's shipped bind rotation ONCE (stored on the bone so it
+  // survives HMR and the cached GLTF scene). We pose RELATIVE to this, so the model keeps
+  // its authored natural arm hang instead of being flattened by absolute rotations.
+  for (const bone of [
+    rig.leftShoulder,
+    rig.rightShoulder,
+    rig.leftUpperArm,
+    rig.rightUpperArm,
+    rig.leftForeArm,
+    rig.rightForeArm,
+    rig.leftHand,
+    rig.rightHand,
+  ]) {
+    if (bone && !bone.userData.bindQuat) bone.userData.bindQuat = bone.quaternion.clone();
+  }
+
   return rig;
 }
 
@@ -504,33 +521,27 @@ function applyNaturalArmPose(rig: AvatarRig, state: HostessVisualState, t: numbe
   const cautioning = state === "cautioning";
   const speaking = state === "speaking" || state === "guiding" || state === "greeting";
   const listening = state === "listening" || state === "thinking";
-  const gesture = speaking ? Math.sin(t * 2.4) * 0.08 : listening ? Math.sin(t * 1.9) * 0.045 : Math.sin(t * 1.1) * 0.025;
+  const sway = speaking ? Math.sin(t * 2.4) * 0.05 : listening ? Math.sin(t * 1.9) * 0.03 : Math.sin(t * 1.1) * 0.018;
 
-  rotateBone(rig.leftShoulder, { x: 0.08, y: 0.03, z: 0.18 + gesture }, 0.05);
-  rotateBone(rig.rightShoulder, { x: 0.08, y: -0.03, z: -0.18 - gesture }, 0.05);
+  // The model's bind pose is a T-pose (arms horizontal). Swing the upper arms DOWN by
+  // rotating them about the WORLD forward axis (Z) — a clean elevation change with no splay,
+  // independent of the bone's local-axis quirks. The avatar faces the camera (+Z), so her
+  // LEFT arm drops with a negative angle and her RIGHT arm with a positive one (mirror).
+  //
+  // === TUNE === `drop` ≈ how far below horizontal the arms hang (Math.PI/2 ≈ straight down).
+  // If the arms swing UP instead of down, flip the sign of `drop`.
+  const drop = celebrating ? -0.8 + Math.sin(t * 3.2) * 0.08 : 1.35 + sway;
+  rotateAboutWorldAxis(rig.leftUpperArm, _WORLD_Z, -drop, 0.06);
+  rotateAboutWorldAxis(rig.rightUpperArm, _WORLD_Z, drop, 0.06);
 
-  rotateBone(
-    rig.leftUpperArm,
-    {
-      x: cautioning ? 0.38 : celebrating ? -0.34 + Math.sin(t * 3.2) * 0.08 : 0.62 + gesture,
-      y: 0.04,
-      z: celebrating ? 0.72 : 1.08,
-    },
-    0.06,
-  );
-  rotateBone(
-    rig.rightUpperArm,
-    {
-      x: cautioning ? 0.38 : celebrating ? -0.34 + Math.sin(t * 3.2 + 0.4) * 0.08 : 0.62 - gesture,
-      y: -0.04,
-      z: celebrating ? -0.72 : -1.08,
-    },
-    0.06,
-  );
-  rotateBone(rig.leftForeArm, { x: 0.18, y: 0.05, z: cautioning ? 0.72 : 0.96 + Math.abs(gesture) }, 0.055);
-  rotateBone(rig.rightForeArm, { x: 0.18, y: -0.05, z: cautioning ? -0.72 : -0.96 - Math.abs(gesture) }, 0.055);
-  rotateBone(rig.leftHand, { x: 0.02, y: 0.08, z: 0.08 }, 0.05);
-  rotateBone(rig.rightHand, { x: 0.02, y: -0.08, z: -0.08 }, 0.05);
+  // Shoulders keep their authored bind; forearms add a gentle elbow bend (more for celebration).
+  const elbow = celebrating ? 0.6 : cautioning ? 0.3 : 0.06;
+  poseFromBind(rig.leftShoulder, { x: 0, y: 0, z: 0 }, 0.05);
+  poseFromBind(rig.rightShoulder, { x: 0, y: 0, z: 0 }, 0.05);
+  poseFromBind(rig.leftForeArm, { x: 0, y: 0, z: elbow }, 0.055);
+  poseFromBind(rig.rightForeArm, { x: 0, y: 0, z: -elbow }, 0.055);
+  poseFromBind(rig.leftHand, { x: 0, y: 0, z: 0 }, 0.05);
+  poseFromBind(rig.rightHand, { x: 0, y: 0, z: 0 }, 0.05);
 }
 
 function rotateBone(bone: THREE.Bone | undefined, target: { x: number; y: number; z: number }, alpha: number) {
@@ -538,6 +549,41 @@ function rotateBone(bone: THREE.Bone | undefined, target: { x: number; y: number
   bone.rotation.x = THREE.MathUtils.lerp(bone.rotation.x, target.x, alpha);
   bone.rotation.y = THREE.MathUtils.lerp(bone.rotation.y, target.y, alpha);
   bone.rotation.z = THREE.MathUtils.lerp(bone.rotation.z, target.z, alpha);
+}
+
+const _poseEuler = new THREE.Euler();
+const _poseOffset = new THREE.Quaternion();
+const _poseTarget = new THREE.Quaternion();
+
+// Slerp a bone toward (bindRotation * localOffset). With a zero offset the bone settles back
+// to its shipped bind pose; small offsets layer on gestures without destroying that pose.
+function poseFromBind(bone: THREE.Bone | undefined, offset: { x: number; y: number; z: number }, alpha: number) {
+  if (!bone) return;
+  const bind = bone.userData.bindQuat as THREE.Quaternion | undefined;
+  if (!bind) return;
+  _poseOffset.setFromEuler(_poseEuler.set(offset.x, offset.y, offset.z));
+  _poseTarget.copy(bind).multiply(_poseOffset);
+  bone.quaternion.slerp(_poseTarget, alpha);
+}
+
+const _parentQuat = new THREE.Quaternion();
+const _localAxis = new THREE.Vector3();
+const _axisQuat = new THREE.Quaternion();
+const _WORLD_Z = new THREE.Vector3(0, 0, 1);
+
+// Rotate a bone about a WORLD axis, layered on its bind pose. Expressing the axis in the
+// bone's parent frame makes this a clean world-space swing (e.g. lowering an arm in the
+// frontal plane) regardless of how the bone's own local axes happen to be oriented.
+function rotateAboutWorldAxis(bone: THREE.Bone | undefined, worldAxis: THREE.Vector3, angle: number, alpha: number) {
+  if (!bone) return;
+  const bind = bone.userData.bindQuat as THREE.Quaternion | undefined;
+  if (!bind) return;
+  if (bone.parent) bone.parent.getWorldQuaternion(_parentQuat);
+  else _parentQuat.identity();
+  _localAxis.copy(worldAxis).applyQuaternion(_parentQuat.invert()).normalize();
+  _axisQuat.setFromAxisAngle(_localAxis, angle);
+  _poseTarget.copy(_axisQuat).multiply(bind);
+  bone.quaternion.slerp(_poseTarget, alpha);
 }
 
 function naturalSpeechRhythm(t: number) {

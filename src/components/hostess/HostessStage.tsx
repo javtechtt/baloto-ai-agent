@@ -11,7 +11,7 @@ export function HostessStage() {
   const reducedMotion = useExperienceStore((state) => state.reducedMotion);
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(560px,100vw)] items-end justify-center px-1 pb-3 pt-16 sm:pb-5 xl:right-2 xl:w-[600px]">
+    <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(640px,100vw)] items-end justify-center px-1 pb-3 pt-16 sm:pb-5 xl:right-2 xl:w-[680px]">
       <div className="pointer-events-none absolute -inset-x-10 bottom-0 h-64 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(250,204,21,0.24),rgba(29,78,216,0.2)_42%,transparent_72%)] blur-2xl" />
       <motion.div
         className="absolute inset-x-5 bottom-24 -z-10 h-[74%] rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(255,247,178,0.18),rgba(37,99,235,0.14)_44%,transparent_72%)] blur-2xl"

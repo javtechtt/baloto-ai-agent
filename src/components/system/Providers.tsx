@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/system/silenceKnownWarnings";
 import { MotionConfig, useReducedMotion } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
 import { useExperienceStore } from "@/lib/store/useExperienceStore";
